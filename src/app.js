@@ -5,6 +5,8 @@ const cookieParser = require('cookie-parser');
 const { apiLimiter } = require('./middleware/rateLimiter');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const healthRoutes = require('./routes/health.routes');
+const categoryRoutes = require('./routes/category.routes');
+const productRoutes = require('./routes/product.routes');
 
 const app = express();
 
@@ -27,6 +29,8 @@ app.use('/api', apiLimiter);
 
 // Routes
 app.use('/api/health', healthRoutes);
+app.use('/api/categories', categoryRoutes);
+app.use('/api/products', productRoutes);
 
 // Error Handling Middlewares
 app.use(notFound);
