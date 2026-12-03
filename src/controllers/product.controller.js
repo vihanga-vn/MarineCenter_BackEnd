@@ -1,5 +1,7 @@
 const Product = require('../models/Product');
 const Category = require('../models/Category');
+const { normalizeImagePayload } = require('../utils/imageValidation');
+const { cleanupUnusedCloudinaryImage } = require('../utils/imageCleanup');
 
 /**
  * @desc    Create a new product
@@ -14,11 +16,20 @@ const createProduct = async (req, res, next) => {
       brand,
       category,
       description,
+      image,
       price,
       stockQuantity,
       lowStockThreshold,
       isActive,
     } = req.body;
+
+    const imageCheck = normalizeImagePayload(image);
+    if (!imageCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        message: imageCheck.message,
+      });
+    }
 
     // Verify referenced category exists
     if (category) {
@@ -37,6 +48,7 @@ const createProduct = async (req, res, next) => {
       brand,
       category,
       description,
+      image: imageCheck.image,
       price,
       stockQuantity: stockQuantity !== undefined ? stockQuantity : 0,
       lowStockThreshold: lowStockThreshold !== undefined ? lowStockThreshold : 5,
@@ -149,11 +161,25 @@ const updateProduct = async (req, res, next) => {
       brand,
       category,
       description,
+      image,
       price,
       stockQuantity,
       lowStockThreshold,
       isActive,
     } = req.body;
+
+    const previousPublicId = product.image?.publicId || null;
+
+    if (image !== undefined) {
+      const imageCheck = normalizeImagePayload(image);
+      if (!imageCheck.valid) {
+        return res.status(400).json({
+          success: false,
+          message: imageCheck.message,
+        });
+      }
+      product.image = imageCheck.image;
+    }
 
     // Verify new category if category is being modified
     if (category !== undefined && category !== product.category?.toString()) {
@@ -178,6 +204,12 @@ const updateProduct = async (req, res, next) => {
 
     const updatedProduct = await product.save();
     await updatedProduct.populate('category', 'name slug isActive');
+
+    // Only clean up previous Cloudinary image after DB save succeeds
+    const currentPublicId = updatedProduct.image?.publicId || null;
+    if (previousPublicId && previousPublicId !== currentPublicId) {
+      await cleanupUnusedCloudinaryImage(previousPublicId, 'Product', updatedProduct._id);
+    }
 
     res.status(200).json({
       success: true,
@@ -204,7 +236,12 @@ const deleteProduct = async (req, res, next) => {
       });
     }
 
+    const publicIdToDelete = product.image?.publicId || null;
     await product.deleteOne();
+
+    if (publicIdToDelete) {
+      await cleanupUnusedCloudinaryImage(publicIdToDelete, 'Product', product._id);
+    }
 
     res.status(200).json({
       success: true,

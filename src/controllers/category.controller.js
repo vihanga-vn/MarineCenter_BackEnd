@@ -1,4 +1,6 @@
 const Category = require('../models/Category');
+const { normalizeImagePayload } = require('../utils/imageValidation');
+const { cleanupUnusedCloudinaryImage } = require('../utils/imageCleanup');
 
 /**
  * @desc    Create a new category
@@ -9,11 +11,19 @@ const createCategory = async (req, res, next) => {
   try {
     const { name, slug, description, image, isActive } = req.body;
 
+    const imageCheck = normalizeImagePayload(image);
+    if (!imageCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        message: imageCheck.message,
+      });
+    }
+
     const category = new Category({
       name,
       slug,
       description,
-      image,
+      image: imageCheck.image,
       isActive: isActive !== undefined ? isActive : true,
     });
 
@@ -94,14 +104,31 @@ const updateCategory = async (req, res, next) => {
     }
 
     const { name, slug, description, image, isActive } = req.body;
+    const previousPublicId = category.image?.publicId || null;
+
+    if (image !== undefined) {
+      const imageCheck = normalizeImagePayload(image);
+      if (!imageCheck.valid) {
+        return res.status(400).json({
+          success: false,
+          message: imageCheck.message,
+        });
+      }
+      category.image = imageCheck.image;
+    }
 
     if (name !== undefined) category.name = name;
     if (slug !== undefined) category.slug = slug;
     if (description !== undefined) category.description = description;
-    if (image !== undefined) category.image = image;
     if (isActive !== undefined) category.isActive = isActive;
 
     const updatedCategory = await category.save();
+
+    // Only clean up previous Cloudinary image after DB save succeeds
+    const currentPublicId = updatedCategory.image?.publicId || null;
+    if (previousPublicId && previousPublicId !== currentPublicId) {
+      await cleanupUnusedCloudinaryImage(previousPublicId, 'Category', updatedCategory._id);
+    }
 
     res.status(200).json({
       success: true,
@@ -138,7 +165,12 @@ const deleteCategory = async (req, res, next) => {
       });
     }
 
+    const publicIdToDelete = category.image?.publicId || null;
     await category.deleteOne();
+
+    if (publicIdToDelete) {
+      await cleanupUnusedCloudinaryImage(publicIdToDelete, 'Category', category._id);
+    }
 
     res.status(200).json({
       success: true,
