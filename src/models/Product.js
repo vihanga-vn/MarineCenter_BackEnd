@@ -62,6 +62,16 @@ const productSchema = new mongoose.Schema(
       maxlength: [3000, 'Product description cannot exceed 3000 characters'],
       default: '',
     },
+    image: {
+      url: {
+        type: String,
+        default: null,
+      },
+      publicId: {
+        type: String,
+        default: null,
+      },
+    },
     price: {
       type: Number,
       required: [true, 'Price is required'],
